@@ -1,6 +1,9 @@
 // API utility functions for making requests to the Express backend
 
-const API_BASE_URL = "http://localhost:5000/api"
+// Requests go to "/api" on the same origin as the frontend; next.config.mjs proxies
+// them to the Express server. Being same-origin avoids CORS and cross-site cookie
+// problems (e.g. opening the app on 127.0.0.1 or a port other than 3000).
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/api"
 
 interface ApiResponse<T = any> {
   success?: boolean
@@ -19,12 +22,12 @@ class ApiClient {
     const url = `${this.baseUrl}${endpoint}`
 
     const config: RequestInit = {
+      ...options,
       credentials: "include",
       headers: {
         "Content-Type": "application/json",
         ...options.headers,
       },
-      ...options,
     }
 
     try {
