@@ -1,9 +1,7 @@
 // API utility functions for making requests to the Express backend
 
-// Requests go to "/api" on the same origin as the frontend; next.config.mjs proxies
-// them to the Express server. Being same-origin avoids CORS and cross-site cookie
-// problems (e.g. opening the app on 127.0.0.1 or a port other than 3000).
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "/api"
+// The API lives in this same Next.js app (app/api/*), so requests are same-origin.
+export const API_BASE_URL = "/api"
 
 interface ApiResponse<T = any> {
   success?: boolean
