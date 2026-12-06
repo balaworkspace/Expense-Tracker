@@ -64,8 +64,8 @@ export function BudgetManager({ expenses, onBudgetChange }: BudgetManagerProps) 
 
   const fetchBudgets = async () => {
     try {
-      const response = await api.get("/budgets")
-      setBudgets(response.data)
+      const data = await api.get<Budget[]>("/budgets")
+      setBudgets(Array.isArray(data) ? data : [])
     } catch (error) {
       console.error("Error fetching budgets:", error)
     }
