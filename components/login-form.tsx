@@ -22,17 +22,17 @@ export function LoginForm() {
     e.preventDefault()
     setIsLoading(true)
 
-    const success = await login(loginData.username, loginData.password)
+    const result = await login(loginData.username, loginData.password)
 
-    if (success) {
+    if (result.ok) {
       toast({
         title: "Success",
         description: "Logged in successfully!",
       })
     } else {
       toast({
-        title: "Error",
-        description: "Invalid credentials. Please try again.",
+        title: "Login failed",
+        description: result.error || "Invalid credentials. Please try again.",
         variant: "destructive",
       })
     }
@@ -44,17 +44,17 @@ export function LoginForm() {
     e.preventDefault()
     setIsLoading(true)
 
-    const success = await register(registerData.username, registerData.password)
+    const result = await register(registerData.username, registerData.password)
 
-    if (success) {
+    if (result.ok) {
       toast({
         title: "Success",
         description: "Account created successfully!",
       })
     } else {
       toast({
-        title: "Error",
-        description: "Registration failed. Username might already exist.",
+        title: "Registration failed",
+        description: result.error || "Please try again.",
         variant: "destructive",
       })
     }

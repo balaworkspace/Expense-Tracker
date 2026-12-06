@@ -36,7 +36,7 @@ export function Dashboard() {
 
   const fetchExpenses = async () => {
     try {
-      const response = await fetch("http://localhost:5000/api/expenses", {
+      const response = await fetch("/api/expenses", {
         credentials: "include",
       })
 
