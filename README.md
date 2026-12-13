@@ -1,6 +1,6 @@
 # Full-Stack Expense Tracker
 
-A modern React + Express application for tracking personal expenses with session-based authentication and JSON file storage.
+A Next.js app for tracking personal expenses, with login, budgets, analytics and CSV/PDF export. The API runs inside Next.js and data is stored in MongoDB, so the whole app deploys to Vercel as one project.
 
 ## Features
 
@@ -13,135 +13,31 @@ A modern React + Express application for tracking personal expenses with session
 
 ## Tech Stack
 
-### Frontend
-- **React 18** with Next.js 14 (App Router)
-- **TypeScript** for type safety
-- **Tailwind CSS** for styling
-- **shadcn/ui** for UI components
-- **Lucide React** for icons
+- **Next.js 14** (App Router) + **React 18** + **TypeScript**
+- **Tailwind CSS**, **shadcn/ui**, **Recharts**
+- **API**: Next.js route handlers in `app/api/*`
+- **Database**: MongoDB (Atlas free tier works)
+- **Auth**: bcrypt-hashed passwords, signed JWT in an httpOnly cookie
 
-### Backend
-- **Express.js** for the REST API
-- **express-session** for session management
-- **CORS** for cross-origin requests
-- **JSON file storage** for data persistence
+## Setup
 
-## Project Structure
+1. Create a free MongoDB Atlas cluster and copy its connection string.
+2. Copy `.env.example` to `.env.local` and fill in `MONGODB_URI` and `AUTH_SECRET` (`openssl rand -base64 48`).
+3. Install and run:
 
-\`\`\`
-├── app/                    # Next.js app directory
-│   ├── layout.tsx         # Root layout with providers
-│   ├── page.tsx           # Main page (login/dashboard)
-│   └── globals.css        # Global styles
-├── components/            # React components
-│   ├── ui/               # shadcn/ui components
-│   ├── login-form.tsx    # Authentication form
-│   ├── dashboard.tsx     # Main dashboard
-│   ├── add-expense-form.tsx  # Form to add expenses
-│   └── expense-list.tsx  # List of expenses
-├── lib/                  # Utilities and context
-│   ├── auth-context.tsx  # Authentication context
-│   └── api.ts           # API client utilities
-└── server/              # Express backend
-    ├── server.js        # Main server file
-    ├── package.json     # Backend dependencies
-    └── data/           # JSON data files (auto-created)
-        ├── users.json   # User accounts
-        └── expenses.json # Expense records
-\`\`\`
-
-## Getting Started
-
-### Prerequisites
-- Node.js 18+ installed
-- npm or yarn package manager
-
-### Backend Setup
-
-1. Navigate to the server directory:
-\`\`\`bash
-cd server
-\`\`\`
-
-2. Install dependencies:
-\`\`\`bash
+```bash
 npm install
-\`\`\`
+npm run dev   # http://localhost:3000
+```
 
-3. Start the Express server:
-\`\`\`bash
-npm run dev
-\`\`\`
+## Deploy on Vercel
 
-The backend will run on `http://localhost:5000`
+Import the repo, add `MONGODB_URI`, `AUTH_SECRET` (and optionally `MONGODB_DB`) as environment variables, and deploy. In Atlas, allow network access from anywhere (0.0.0.0/0) because Vercel IPs change.
 
-### Frontend Setup
+## Importing data from the old JSON version
 
-1. In the root directory, install dependencies:
-\`\`\`bash
-npm install
-\`\`\`
+```bash
+MONGODB_URI=... node scripts/import-legacy-data.mjs path/to/old/server/data
+```
 
-2. Start the Next.js development server:
-\`\`\`bash
-npm run dev
-\`\`\`
-
-The frontend will run on `http://localhost:3000`
-
-## API Endpoints
-
-### Authentication
-- `POST /api/login` - Login with username/password
-- `POST /api/register` - Create new account
-- `POST /api/logout` - Logout current session
-- `GET /api/me` - Get current user info
-
-### Expenses
-- `GET /api/expenses` - Get user's expenses
-- `POST /api/expenses` - Create new expense
-- `DELETE /api/expenses/:id` - Delete expense
-
-## Usage
-
-1. **Register/Login**: Create an account or login with existing credentials
-2. **Add Expenses**: Use the form to add new expenses with description, amount, category, and date
-3. **View Statistics**: See your total expenses, monthly totals, and averages
-4. **Manage Expenses**: View all expenses in a list and delete unwanted entries
-5. **Categories**: Expenses are organized by categories like Food, Transportation, etc.
-
-## Data Storage
-
-The application uses JSON files for data persistence:
-- `server/data/users.json` - Stores user accounts (username/password)
-- `server/data/expenses.json` - Stores expense records linked to users
-
-**Note**: In production, you should use a proper database and hash passwords for security.
-
-## Security Features
-
-- Session-based authentication with HTTP-only cookies
-- CORS protection for cross-origin requests
-- Protected API routes requiring authentication
-- Client-side route protection based on auth state
-
-## Development Notes
-
-- The backend automatically creates data files on first run
-- Sessions persist for 24 hours
-- All API requests include credentials for session management
-- Real-time UI updates without page refreshes
-- Responsive design works on all screen sizes
-
-## Future Enhancements
-
-- Password hashing and validation
-- Database integration (PostgreSQL, MongoDB)
-- Expense editing functionality
-- Data export features
-- Advanced filtering and search
-- Expense categories customization
-- Budget tracking and alerts
-\`\`\`
-
-```json file="" isHidden
+Passwords are hashed during the import. It is safe to run twice.
