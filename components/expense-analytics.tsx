@@ -1,362 +1,237 @@
 "use client"
 
-import { useState, useMemo } from "react"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { useMemo, useState } from "react"
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Badge } from "@/components/ui/badge"
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  LineChart,
-  Line,
-  Area,
-  AreaChart,
-} from "recharts"
-import { TrendingUp, PieChartIcon, BarChart3, Calendar } from "lucide-react"
-
-interface Expense {
-  id: string
-  description: string
-  amount: number
-  category: string
-  date: string
-  createdAt: string
-}
+import { categoryColor } from "@/lib/categories"
+import { formatCompactCurrency, formatCurrency, formatDate, formatMonth, monthKey, startOfMonthYmd, toYmd } from "@/lib/format"
+import type { Expense } from "@/lib/types"
 
 interface ExpenseAnalyticsProps {
   expenses: Expense[]
 }
 
-const COLORS = [
-  "#3B82F6", // blue-500
-  "#10B981", // emerald-500
-  "#F59E0B", // amber-500
-  "#EF4444", // red-500
-  "#8B5CF6", // violet-500
-  "#06B6D4", // cyan-500
-  "#84CC16", // lime-500
-  "#F97316", // orange-500
-  "#EC4899", // pink-500
-]
+const ACCENT = "#6366f1"
+
+const RANGES: Record<string, { label: string; start: () => string | null }> = {
+  "1month": { label: "This month", start: () => startOfMonthYmd(0) },
+  "3months": { label: "Last 3 months", start: () => startOfMonthYmd(2) },
+  "6months": { label: "Last 6 months", start: () => startOfMonthYmd(5) },
+  "1year": { label: "Last 12 months", start: () => startOfMonthYmd(11) },
+  all: { label: "All time", start: () => null },
+}
+
+function ChartTooltip({ active, payload, label }: any) {
+  if (!active || !payload?.length) return null
+  const item = payload[0]
+  return (
+    <div className="rounded-lg border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
+      <p className="mb-0.5 text-muted-foreground">{item.payload?.fullLabel ?? label ?? item.name}</p>
+      <p className="text-sm font-semibold tabular-nums">{formatCurrency(Number(item.value))}</p>
+    </div>
+  )
+}
+
+function Panel({ title, description, children, className = "" }: { title: string; description?: string; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={`rounded-xl border bg-card shadow-xs ${className}`}>
+      <div className="border-b px-5 py-4">
+        <h3 className="text-base font-semibold">{title}</h3>
+        {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+      </div>
+      <div className="p-5">{children}</div>
+    </section>
+  )
+}
+
+function Empty({ text }: { text: string }) {
+  return <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">{text}</div>
+}
 
 export function ExpenseAnalytics({ expenses }: ExpenseAnalyticsProps) {
   const [timeRange, setTimeRange] = useState("6months")
 
-  const filteredExpenses = useMemo(() => {
-    const now = new Date()
-    let startDate: Date
-
-    switch (timeRange) {
-      case "1month":
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1)
-        break
-      case "3months":
-        startDate = new Date(now.getFullYear(), now.getMonth() - 2, 1)
-        break
-      case "6months":
-        startDate = new Date(now.getFullYear(), now.getMonth() - 5, 1)
-        break
-      case "1year":
-        startDate = new Date(now.getFullYear() - 1, now.getMonth(), 1)
-        break
-      default:
-        return expenses
-    }
-
-    return expenses.filter((expense) => new Date(expense.date) >= startDate)
+  const filtered = useMemo(() => {
+    const start = RANGES[timeRange].start()
+    return start ? expenses.filter((e) => e.date >= start) : expenses
   }, [expenses, timeRange])
 
-  // Category breakdown data
   const categoryData = useMemo(() => {
-    const categoryTotals = filteredExpenses.reduce(
-      (acc, expense) => {
-        acc[expense.category] = (acc[expense.category] || 0) + expense.amount
-        return acc
-      },
-      {} as Record<string, number>,
-    )
+    const totals = new Map<string, number>()
+    filtered.forEach((e) => totals.set(e.category, (totals.get(e.category) ?? 0) + e.amount))
+    return [...totals.entries()].map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount)
+  }, [filtered])
 
-    return Object.entries(categoryTotals)
-      .map(([category, amount]) => ({ category, amount }))
-      .sort((a, b) => b.amount - a.amount)
-  }, [filteredExpenses])
-
-  // Monthly trend data
+  // One bar per month, including months with no spending in between.
   const monthlyData = useMemo(() => {
-    const monthlyTotals = filteredExpenses.reduce(
-      (acc, expense) => {
-        const date = new Date(expense.date)
-        const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`
-        acc[monthKey] = (acc[monthKey] || 0) + expense.amount
-        return acc
-      },
-      {} as Record<string, number>,
-    )
+    const totals = new Map<string, number>()
+    filtered.forEach((e) => totals.set(monthKey(e.date), (totals.get(monthKey(e.date)) ?? 0) + e.amount))
+    const keys = [...totals.keys()].sort()
+    if (!keys.length) return []
+    const [sy, sm] = keys[0].split("-").map(Number)
+    const [ey, em] = keys[keys.length - 1].split("-").map(Number)
+    const out: { month: string; label: string; fullLabel: string; amount: number }[] = []
+    for (let y = sy, m = sm; y < ey || (y === ey && m <= em); m === 12 ? ((m = 1), y++) : m++) {
+      const key = `${y}-${String(m).padStart(2, "0")}`
+      out.push({
+        month: key,
+        label: new Date(y, m - 1, 1).toLocaleDateString("en-IN", { month: "short" }),
+        fullLabel: formatMonth(key),
+        amount: totals.get(key) ?? 0,
+      })
+    }
+    return out
+  }, [filtered])
 
-    return Object.entries(monthlyTotals)
-      .map(([month, amount]) => ({ month, amount }))
-      .sort((a, b) => a.month.localeCompare(b.month))
-  }, [filteredExpenses])
-
-  // Daily spending trend (last 30 days)
+  // The last 30 days are always shown, whatever range is selected above.
   const dailyData = useMemo(() => {
-    const last30Days = Array.from({ length: 30 }, (_, i) => {
-      const date = new Date()
-      date.setDate(date.getDate() - (29 - i))
-      return date.toISOString().split("T")[0]
+    const totals = new Map<string, number>()
+    expenses.forEach((e) => totals.set(e.date, (totals.get(e.date) ?? 0) + e.amount))
+    const now = new Date()
+    return Array.from({ length: 30 }, (_, i) => {
+      const ymd = toYmd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (29 - i)))
+      return {
+        date: ymd,
+        label: new Date(ymd + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
+        fullLabel: formatDate(ymd),
+        amount: totals.get(ymd) ?? 0,
+      }
     })
+  }, [expenses])
 
-    const dailyTotals = filteredExpenses.reduce(
-      (acc, expense) => {
-        acc[expense.date] = (acc[expense.date] || 0) + expense.amount
-        return acc
-      },
-      {} as Record<string, number>,
-    )
+  const total = filtered.reduce((sum, e) => sum + e.amount, 0)
+  const average = filtered.length ? total / filtered.length : 0
+  const topCategory = categoryData[0]
+  const perMonth = monthlyData.length ? filtered.length / monthlyData.length : 0
+  const hasDaily = dailyData.some((d) => d.amount > 0)
 
-    return last30Days.map((date) => ({
-      date: new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-      amount: dailyTotals[date] || 0,
-    }))
-  }, [filteredExpenses])
-
-  const totalAmount = filteredExpenses.reduce((sum, expense) => sum + expense.amount, 0)
-  const averageExpense = filteredExpenses.length > 0 ? totalAmount / filteredExpenses.length : 0
-  const highestCategory = categoryData[0]
-  const expenseCount = filteredExpenses.length
+  const stats = [
+    { label: "Total spent", value: formatCurrency(total), hint: `${filtered.length} transaction${filtered.length === 1 ? "" : "s"}` },
+    { label: "Average", value: formatCurrency(average), hint: "Per transaction" },
+    { label: "Top category", value: topCategory?.category ?? "—", hint: topCategory ? formatCurrency(topCategory.amount) : "No data" },
+    { label: "Frequency", value: perMonth.toFixed(1), hint: "Expenses per month" },
+  ]
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-emerald-600 bg-clip-text text-transparent">
-            Expense Analytics
-          </h2>
-          <p className="text-muted-foreground">Detailed insights into your spending patterns</p>
+          <h2 className="text-lg font-semibold tracking-tight">Analytics</h2>
+          <p className="text-sm text-muted-foreground">Where your money goes, and how it changes.</p>
         </div>
         <Select value={timeRange} onValueChange={setTimeRange}>
-          <SelectTrigger className="w-40">
+          <SelectTrigger className="w-44">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="1month">Last Month</SelectItem>
-            <SelectItem value="3months">Last 3 Months</SelectItem>
-            <SelectItem value="6months">Last 6 Months</SelectItem>
-            <SelectItem value="1year">Last Year</SelectItem>
-            <SelectItem value="all">All Time</SelectItem>
+            {Object.entries(RANGES).map(([value, r]) => (
+              <SelectItem key={value} value={value}>
+                {r.label}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>
 
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="border-2 border-blue-200 bg-gradient-to-br from-blue-50 to-blue-100">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-blue-700">Total Spent</CardTitle>
-            <TrendingUp className="h-4 w-4 text-blue-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-blue-800">${totalAmount.toFixed(2)}</div>
-            <p className="text-xs text-blue-600">{expenseCount} transactions</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-2 border-emerald-200 bg-gradient-to-br from-emerald-50 to-emerald-100">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-emerald-700">Average</CardTitle>
-            <BarChart3 className="h-4 w-4 text-emerald-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-emerald-800">${averageExpense.toFixed(2)}</div>
-            <p className="text-xs text-emerald-600">per transaction</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-2 border-amber-200 bg-gradient-to-br from-amber-50 to-amber-100">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-amber-700">Top Category</CardTitle>
-            <PieChartIcon className="h-4 w-4 text-amber-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-lg font-bold text-amber-800">{highestCategory?.category || "N/A"}</div>
-            <p className="text-xs text-amber-600">${highestCategory?.amount.toFixed(2) || "0.00"}</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-2 border-violet-200 bg-gradient-to-br from-violet-50 to-violet-100">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-violet-700">Frequency</CardTitle>
-            <Calendar className="h-4 w-4 text-violet-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-violet-800">
-              {monthlyData.length > 0 ? (expenseCount / monthlyData.length).toFixed(1) : "0"}
-            </div>
-            <p className="text-xs text-violet-600">expenses/month</p>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+        {stats.map((s) => (
+          <div key={s.label} className="rounded-xl border bg-card p-5 shadow-xs">
+            <p className="text-sm text-muted-foreground">{s.label}</p>
+            <p className="mt-1.5 truncate text-xl font-semibold tracking-tight tabular-nums">{s.value}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{s.hint}</p>
+          </div>
+        ))}
       </div>
 
-      {/* Charts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Category Breakdown */}
-        <Card className="col-span-1">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <PieChartIcon className="h-5 w-5 text-blue-600" />
-              Spending by Category
-            </CardTitle>
-            <CardDescription>Distribution of expenses across categories</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="h-80">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={categoryData}
-                    cx="50%"
-                    cy="50%"
-                    labelLine={false}
-                    label={({ category, percent }) => `${category} ${(percent * 100).toFixed(0)}%`}
-                    outerRadius={80}
-                    fill="#8884d8"
-                    dataKey="amount"
-                  >
-                    {categoryData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(value: number) => [`$${value.toFixed(2)}`, "Amount"]} />
-                </PieChart>
-              </ResponsiveContainer>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Panel title="Spending by category" description={RANGES[timeRange].label}>
+          {categoryData.length === 0 ? (
+            <Empty text="No expenses in this period" />
+          ) : (
+            <div className="flex flex-col items-center gap-6 sm:flex-row">
+              <div className="relative h-52 w-52 shrink-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={categoryData} dataKey="amount" nameKey="category" innerRadius={64} outerRadius={96} paddingAngle={2} stroke="none">
+                      {categoryData.map((entry) => (
+                        <Cell key={entry.category} fill={categoryColor(entry.category)} />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<ChartTooltip />} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-xs text-muted-foreground">Total</span>
+                  <span className="text-base font-semibold tabular-nums">{formatCompactCurrency(total)}</span>
+                </div>
+              </div>
+              <ul className="w-full min-w-0 flex-1 space-y-3">
+                {categoryData.map((c) => {
+                  const pct = total ? (c.amount / total) * 100 : 0
+                  return (
+                    <li key={c.category}>
+                      <div className="flex items-center justify-between gap-2 text-sm">
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: categoryColor(c.category) }} />
+                          <span className="truncate">{c.category}</span>
+                        </span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">
+                          <span className="font-medium text-foreground">{formatCurrency(c.amount)}</span> · {pct.toFixed(0)}%
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
+                        <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: categoryColor(c.category) }} />
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
             </div>
-          </CardContent>
-        </Card>
+          )}
+        </Panel>
 
-        {/* Monthly Trend */}
-        <Card className="col-span-1">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <TrendingUp className="h-5 w-5 text-emerald-600" />
-              Monthly Spending Trend
-            </CardTitle>
-            <CardDescription>Your spending pattern over time</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="h-80">
+        <Panel title="Monthly spending" description="Total per month">
+          {monthlyData.length === 0 ? (
+            <Empty text="No expenses in this period" />
+          ) : (
+            <div className="h-64 text-muted-foreground">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={monthlyData}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="month" />
-                  <YAxis />
-                  <Tooltip formatter={(value: number) => [`$${value.toFixed(2)}`, "Amount"]} />
-                  <Area type="monotone" dataKey="amount" stroke="#10B981" fill="url(#colorGradient)" />
-                  <defs>
-                    <linearGradient id="colorGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#10B981" stopOpacity={0.8} />
-                      <stop offset="95%" stopColor="#10B981" stopOpacity={0.1} />
-                    </linearGradient>
-                  </defs>
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Category Bar Chart */}
-        <Card className="col-span-1">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <BarChart3 className="h-5 w-5 text-blue-600" />
-              Category Comparison
-            </CardTitle>
-            <CardDescription>Compare spending across different categories</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="h-80">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={categoryData} layout="horizontal">
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis type="number" />
-                  <YAxis dataKey="category" type="category" width={100} />
-                  <Tooltip formatter={(value: number) => [`$${value.toFixed(2)}`, "Amount"]} />
-                  <Bar dataKey="amount" fill="#3B82F6" radius={[0, 4, 4, 0]} />
+                <BarChart data={monthlyData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                  <CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.15} />
+                  <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 12 }} />
+                  <YAxis tickLine={false} axisLine={false} width={56} tickFormatter={formatCompactCurrency} tick={{ fill: "currentColor", fontSize: 12 }} />
+                  <Tooltip content={<ChartTooltip />} cursor={{ fill: "currentColor", fillOpacity: 0.08 }} />
+                  <Bar dataKey="amount" fill={ACCENT} radius={[4, 4, 0, 0]} maxBarSize={44} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          </CardContent>
-        </Card>
+          )}
+        </Panel>
 
-        {/* Daily Spending (Last 30 Days) */}
-        <Card className="col-span-1">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Calendar className="h-5 w-5 text-violet-600" />
-              Daily Spending (Last 30 Days)
-            </CardTitle>
-            <CardDescription>Your daily spending pattern</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="h-80">
+        <Panel title="Daily spending" description="Last 30 days" className="lg:col-span-2">
+          {!hasDaily ? (
+            <Empty text="No spending in the last 30 days" />
+          ) : (
+            <div className="h-64 text-muted-foreground">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={dailyData}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="date" />
-                  <YAxis />
-                  <Tooltip formatter={(value: number) => [`$${value.toFixed(2)}`, "Amount"]} />
-                  <Line
-                    type="monotone"
-                    dataKey="amount"
-                    stroke="#8B5CF6"
-                    strokeWidth={2}
-                    dot={{ fill: "#8B5CF6", strokeWidth: 2, r: 4 }}
-                  />
-                </LineChart>
+                <AreaChart data={dailyData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="dailyFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={ACCENT} stopOpacity={0.28} />
+                      <stop offset="100%" stopColor={ACCENT} stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.15} />
+                  <XAxis dataKey="label" tickLine={false} axisLine={false} interval={4} tick={{ fill: "currentColor", fontSize: 12 }} />
+                  <YAxis tickLine={false} axisLine={false} width={56} tickFormatter={formatCompactCurrency} tick={{ fill: "currentColor", fontSize: 12 }} />
+                  <Tooltip content={<ChartTooltip />} />
+                  <Area type="monotone" dataKey="amount" stroke={ACCENT} strokeWidth={2} fill="url(#dailyFill)" dot={false} activeDot={{ r: 4 }} />
+                </AreaChart>
               </ResponsiveContainer>
             </div>
-          </CardContent>
-        </Card>
+          )}
+        </Panel>
       </div>
-
-      {/* Category Insights */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Category Insights</CardTitle>
-          <CardDescription>Detailed breakdown of your spending categories</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            {categoryData.map((category, index) => {
-              const percentage = (category.amount / totalAmount) * 100
-              return (
-                <div
-                  key={category.category}
-                  className="flex items-center justify-between p-4 rounded-lg border bg-gradient-to-r from-slate-50 to-slate-100"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-4 h-4 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }} />
-                    <span className="font-medium">{category.category}</span>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <Badge variant="secondary" className="bg-white">
-                      {percentage.toFixed(1)}%
-                    </Badge>
-                    <span className="font-bold text-lg">${category.amount.toFixed(2)}</span>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </CardContent>
-      </Card>
     </div>
   )
 }
