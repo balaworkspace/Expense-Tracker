@@ -1,181 +1,187 @@
 "use client"
 
 import type React from "react"
-
 import { useState } from "react"
+import { ChartPie, Download, Eye, EyeOff, Loader2, Target, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { BrandMark } from "@/components/brand"
+import { ThemeToggle } from "@/components/theme-toggle"
 import { useAuth } from "@/lib/auth-context"
 import { useToast } from "@/hooks/use-toast"
+import { cn } from "@/lib/utils"
+
+type Mode = "login" | "register"
+
+const FEATURES = [
+  { icon: ChartPie, title: "See where it goes", text: "Spending by category, month and day." },
+  { icon: Target, title: "Stay inside your limits", text: "Monthly and yearly budgets for each category." },
+  { icon: Download, title: "Take it with you", text: "Export to a spreadsheet or a PDF report." },
+]
 
 export function LoginForm() {
-  const [loginData, setLoginData] = useState({ username: "", password: "" })
-  const [registerData, setRegisterData] = useState({ username: "", password: "" })
+  const [mode, setMode] = useState<Mode>("login")
+  const [username, setUsername] = useState("")
+  const [password, setPassword] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState("")
   const { login, register } = useAuth()
   const { toast } = useToast()
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setIsLoading(true)
+  const isRegister = mode === "register"
 
-    const result = await login(loginData.username, loginData.password)
-
-    if (result.ok) {
-      toast({
-        title: "Success",
-        description: "Logged in successfully!",
-      })
-    } else {
-      toast({
-        title: "Login failed",
-        description: result.error || "Invalid credentials. Please try again.",
-        variant: "destructive",
-      })
-    }
-
-    setIsLoading(false)
+  const switchMode = (next: Mode) => {
+    setMode(next)
+    setError("")
+    setPassword("")
   }
 
-  const handleRegister = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setIsLoading(true)
+    setError("")
 
-    const result = await register(registerData.username, registerData.password)
-
-    if (result.ok) {
-      toast({
-        title: "Success",
-        description: "Account created successfully!",
-      })
-    } else {
-      toast({
-        title: "Registration failed",
-        description: result.error || "Please try again.",
-        variant: "destructive",
-      })
+    if (isRegister && password.length < 6) {
+      setError("Password must be at least 6 characters.")
+      return
     }
 
+    setIsLoading(true)
+    const result = isRegister ? await register(username, password) : await login(username, password)
     setIsLoading(false)
+
+    if (result.ok) {
+      toast({ title: isRegister ? "Account created" : "Welcome back", description: "You're signed in." })
+    } else {
+      setError(result.error || "Something went wrong. Please try again.")
+    }
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 to-blue-50 p-4">
-      <Card className="w-full max-w-md shadow-xl border-0 bg-white/95 backdrop-blur-sm">
-        <CardHeader className="text-center space-y-4 pb-8">
-          <div className="mx-auto w-16 h-16 bg-gradient-to-r from-blue-600 to-emerald-600 rounded-2xl flex items-center justify-center mb-2">
-            <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"
-              />
-            </svg>
+    <main className="grid min-h-screen grid-rows-[auto_1fr] lg:grid-cols-[1.1fr_1fr] lg:grid-rows-1">
+      {/* Gradient panel: a short banner on phones, the left half of the screen on desktop */}
+      <section className="aurora relative overflow-hidden text-white">
+        <div className="ledger-lines absolute inset-0" aria-hidden />
+        <div className="relative flex h-full flex-col justify-between gap-8 px-6 py-8 sm:px-10 lg:p-14">
+          <div className="flex items-center gap-3">
+            <BrandMark className="ring-1 ring-white/25" />
+            <span className="text-base font-semibold tracking-tight">Expense Tracker</span>
           </div>
-          <CardTitle className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-emerald-600 bg-clip-text text-transparent">
-            Expense Tracker
-          </CardTitle>
-          <CardDescription className="text-slate-600">Sign in to your account or create a new one</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Tabs defaultValue="login" className="w-full">
-            <TabsList className="grid w-full grid-cols-2 bg-slate-100 p-1 rounded-xl">
-              <TabsTrigger
-                value="login"
-                className="rounded-lg data-[state=active]:bg-blue-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
-              >
-                Login
-              </TabsTrigger>
-              <TabsTrigger
-                value="register"
-                className="rounded-lg data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-md transition-all"
-              >
-                Register
-              </TabsTrigger>
-            </TabsList>
 
-            <TabsContent value="login" className="mt-6">
-              <form onSubmit={handleLogin} className="space-y-5">
-                <div className="space-y-2">
-                  <Label htmlFor="login-username" className="text-slate-700 font-medium">
-                    Username
-                  </Label>
-                  <Input
-                    id="login-username"
-                    type="text"
-                    value={loginData.username}
-                    onChange={(e) => setLoginData({ ...loginData, username: e.target.value })}
-                    className="border-slate-200 focus:border-blue-500 focus:ring-blue-500/20"
-                    required
-                  />
+          <div className="max-w-lg">
+            <h1 className="text-balance text-3xl font-semibold leading-[1.1] tracking-tight sm:text-4xl lg:text-5xl">
+              Know where every rupee goes.
+            </h1>
+            <p className="mt-3 max-w-md text-sm text-white/80 sm:text-base lg:mt-5">
+              Track spending, set budgets and see your month at a glance.
+            </p>
+          </div>
+
+          <ul className="hidden max-w-md space-y-3 lg:block">
+            {FEATURES.map(({ icon: Icon, title, text }) => (
+              <li key={title} className="flex items-center gap-4 rounded-2xl border border-white/15 bg-white/10 px-4 py-3.5 backdrop-blur-md">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/15">
+                  <Icon className="size-5" aria-hidden />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold">{title}</p>
+                  <p className="text-sm text-white/75">{text}</p>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="login-password" className="text-slate-700 font-medium">
-                    Password
-                  </Label>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section className="relative flex items-start justify-center px-4 py-10 sm:items-center">
+        <div className="absolute right-4 top-4">
+          <ThemeToggle />
+        </div>
+        <div className="w-full max-w-[420px]">
+          <div className="mb-6 pr-10">
+            <h2 className="text-2xl font-semibold tracking-tight">{isRegister ? "Create your account" : "Welcome back"}</h2>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+              {isRegister ? "Pick a username and password to start tracking." : "Sign in to see your spending."}
+            </p>
+          </div>
+
+          <div className="surface p-6 sm:p-7">
+            <div role="tablist" aria-label="Account" className="mb-6 grid grid-cols-2 rounded-full bg-muted p-1 text-sm">
+              {(["login", "register"] as Mode[]).map((m) => (
+                <button
+                  key={m}
+                  role="tab"
+                  type="button"
+                  aria-selected={mode === m}
+                  onClick={() => switchMode(m)}
+                  className={cn(
+                    "rounded-full py-2 font-medium outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                    mode === m
+                      ? "bg-[image:var(--grad-primary)] text-white shadow-[0_6px_16px_-6px_rgb(91_75_245/0.7)]"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {m === "login" ? "Sign in" : "Create account"}
+                </button>
+              ))}
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+              <div className="space-y-1.5">
+                <Label htmlFor="login-username">Username</Label>
+                <Input
+                  id="login-username"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="login-password">Password</Label>
+                <div className="relative">
                   <Input
                     id="login-password"
-                    type="password"
-                    value={loginData.password}
-                    onChange={(e) => setLoginData({ ...loginData, password: e.target.value })}
-                    className="border-slate-200 focus:border-blue-500 focus:ring-blue-500/20"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete={isRegister ? "new-password" : "current-password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="pr-10"
                     required
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground"
+                  >
+                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
                 </div>
-                <Button
-                  type="submit"
-                  className="w-full bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white shadow-lg hover:shadow-xl transition-all duration-200 h-11"
-                  disabled={isLoading}
-                >
-                  {isLoading ? "Signing in..." : "Sign In"}
-                </Button>
-              </form>
-            </TabsContent>
+                {isRegister && <p className="text-xs text-muted-foreground">At least 6 characters.</p>}
+              </div>
 
-            <TabsContent value="register" className="mt-6">
-              <form onSubmit={handleRegister} className="space-y-5">
-                <div className="space-y-2">
-                  <Label htmlFor="register-username" className="text-slate-700 font-medium">
-                    Username
-                  </Label>
-                  <Input
-                    id="register-username"
-                    type="text"
-                    value={registerData.username}
-                    onChange={(e) => setRegisterData({ ...registerData, username: e.target.value })}
-                    className="border-slate-200 focus:border-emerald-500 focus:ring-emerald-500/20"
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="register-password" className="text-slate-700 font-medium">
-                    Password
-                  </Label>
-                  <Input
-                    id="register-password"
-                    type="password"
-                    value={registerData.password}
-                    onChange={(e) => setRegisterData({ ...registerData, password: e.target.value })}
-                    className="border-slate-200 focus:border-emerald-500 focus:ring-emerald-500/20"
-                    required
-                  />
-                </div>
-                <Button
-                  type="submit"
-                  className="w-full bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-700 hover:to-emerald-800 text-white shadow-lg hover:shadow-xl transition-all duration-200 h-11"
-                  disabled={isLoading}
+              {error && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
                 >
-                  {isLoading ? "Creating account..." : "Create Account"}
-                </Button>
-              </form>
-            </TabsContent>
-          </Tabs>
-        </CardContent>
-      </Card>
-    </div>
+                  <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <Button type="submit" className="h-11 w-full" disabled={isLoading || !username || !password}>
+                {isLoading && <Loader2 className="animate-spin" />}
+                {isRegister ? "Create account" : "Sign in"}
+              </Button>
+            </form>
+          </div>
+        </div>
+      </section>
+    </main>
   )
 }

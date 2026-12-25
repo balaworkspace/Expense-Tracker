@@ -1,131 +1,90 @@
 "use client"
 
 import type React from "react"
-
 import { useState } from "react"
+import { Loader2, Plus, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Badge } from "@/components/ui/badge"
 import { useToast } from "@/hooks/use-toast"
-import { Plus, DollarSign, Tag, X, StickyNote } from "lucide-react"
-
-interface Expense {
-  id: string
-  description: string
-  amount: number
-  category: string
-  date: string
-  tags?: string[]
-  notes?: string
-  createdAt: string
-}
+import { CATEGORIES, categoryColor } from "@/lib/categories"
+import { todayYmd } from "@/lib/format"
+import type { Expense } from "@/lib/types"
 
 interface AddExpenseFormProps {
   onExpenseAdded: (expense: Expense) => void
 }
 
-const categories = [
-  "Food & Dining",
-  "Transportation",
-  "Shopping",
-  "Entertainment",
-  "Bills & Utilities",
-  "Healthcare",
-  "Travel",
-  "Education",
-  "Other",
-]
+const emptyForm = () => ({ description: "", amount: "", category: "", date: todayYmd(), notes: "" })
 
 export function AddExpenseForm({ onExpenseAdded }: AddExpenseFormProps) {
-  const [formData, setFormData] = useState({
-    description: "",
-    amount: "",
-    category: "",
-    date: new Date().toISOString().split("T")[0],
-    notes: "",
-  })
+  const [formData, setFormData] = useState(emptyForm)
   const [tags, setTags] = useState<string[]>([])
   const [tagInput, setTagInput] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const { toast } = useToast()
 
-  const handleAddTag = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" || e.key === ",") {
-      e.preventDefault()
-      const newTag = tagInput.trim().toLowerCase()
-      if (newTag && !tags.includes(newTag)) {
-        setTags([...tags, newTag])
-        setTagInput("")
-      }
-    }
+  const commitTag = () => {
+    const tag = tagInput.trim().toLowerCase().replace(/,$/, "")
+    if (tag && !tags.includes(tag) && tags.length < 20) setTags([...tags, tag])
+    setTagInput("")
   }
 
-  const removeTag = (tagToRemove: string) => {
-    setTags(tags.filter((tag) => tag !== tagToRemove))
+  const handleTagKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === ",") {
+      e.preventDefault()
+      commitTag()
+    } else if (e.key === "Backspace" && !tagInput && tags.length) {
+      setTags(tags.slice(0, -1))
+    }
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (!formData.description || !formData.amount || !formData.category) {
+    const amount = Number.parseFloat(formData.amount)
+    if (!formData.description.trim() || !formData.category || !Number.isFinite(amount) || amount <= 0) {
       toast({
-        title: "Error",
-        description: "Please fill in all required fields.",
+        title: "Check the form",
+        description: "Add a description, a category and an amount above zero.",
         variant: "destructive",
       })
       return
     }
 
-    setIsLoading(true)
+    // Include a tag that was typed but not yet confirmed with Enter.
+    const pending = tagInput.trim().toLowerCase().replace(/,$/, "")
+    const allTags = pending && !tags.includes(pending) ? [...tags, pending] : tags
 
+    setIsLoading(true)
     try {
       const response = await fetch("/api/expenses", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          description: formData.description,
-          amount: Number.parseFloat(formData.amount),
+          description: formData.description.trim(),
+          amount,
           category: formData.category,
-          date: formData.date,
-          tags: tags,
+          date: formData.date || todayYmd(),
+          tags: allTags,
           notes: formData.notes,
         }),
       })
+      const data = await response.json().catch(() => null)
+      if (!response.ok) throw new Error(data?.error || "Failed to add expense")
 
-      if (response.ok) {
-        const newExpense = await response.json()
-        onExpenseAdded(newExpense)
-
-        // Reset form
-        setFormData({
-          description: "",
-          amount: "",
-          category: "",
-          date: new Date().toISOString().split("T")[0],
-          notes: "",
-        })
-        setTags([])
-        setTagInput("")
-
-        toast({
-          title: "Success",
-          description: "Expense added successfully!",
-        })
-      } else {
-        throw new Error("Failed to add expense")
-      }
+      onExpenseAdded(data)
+      setFormData(emptyForm())
+      setTags([])
+      setTagInput("")
+      toast({ title: "Expense added", description: `${data.description} saved.` })
     } catch (error) {
-      console.error("Error adding expense:", error)
       toast({
-        title: "Error",
-        description: "Failed to add expense. Please try again.",
+        title: "Couldn't add expense",
+        description: error instanceof Error ? error.message : "Please try again.",
         variant: "destructive",
       })
     } finally {
@@ -134,151 +93,120 @@ export function AddExpenseForm({ onExpenseAdded }: AddExpenseFormProps) {
   }
 
   return (
-    <Card className="border-0 shadow-lg bg-card/95 backdrop-blur-sm">
-      <CardHeader className="bg-gradient-to-r from-muted/50 to-muted/30 rounded-t-lg">
-        <CardTitle className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-gradient-to-r from-emerald-600 to-blue-600 rounded-xl flex items-center justify-center">
-            <Plus className="h-5 w-5 text-white" />
-          </div>
-          Add New Expense
-        </CardTitle>
-        <CardDescription>Track your spending by adding a new expense</CardDescription>
-      </CardHeader>
-      <CardContent className="p-6">
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="space-y-2">
-            <Label htmlFor="description" className="font-medium">
-              Description *
-            </Label>
-            <Input
-              id="description"
-              type="text"
-              placeholder="e.g., Lunch at restaurant"
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              className="h-11"
-              required
-            />
-          </div>
+    <section className="surface overflow-hidden">
+      <div className="flex items-center gap-3 border-b px-5 py-4">
+        <span className="flex size-9 items-center justify-center rounded-xl text-white shadow-sm" style={{ backgroundImage: "var(--grad-primary)" }}>
+          <Plus className="size-[18px]" aria-hidden />
+        </span>
+        <div>
+          <h2 className="text-base font-semibold">Add expense</h2>
+          <p className="text-sm text-muted-foreground">Log a new transaction.</p>
+        </div>
+      </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="amount" className="font-medium">
-              Amount *
-            </Label>
+      <form onSubmit={handleSubmit} className="space-y-4 p-5">
+        <div className="space-y-1.5">
+          <Label htmlFor="description">Description</Label>
+          <Input
+            id="description"
+            placeholder="e.g. Lunch with team"
+            value={formData.description}
+            onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+            maxLength={200}
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="amount">Amount</Label>
             <div className="relative">
-              <DollarSign className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">₹</span>
               <Input
                 id="amount"
                 type="number"
+                inputMode="decimal"
                 step="0.01"
                 min="0"
                 placeholder="0.00"
                 value={formData.amount}
                 onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                className="h-11 pl-10"
-                required
+                className="pl-7 tabular-nums"
               />
             </div>
           </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="category" className="font-medium">
-              Category *
-            </Label>
-            <Select value={formData.category} onValueChange={(value) => setFormData({ ...formData, category: value })}>
-              <SelectTrigger className="h-11">
-                <SelectValue placeholder="Select a category" />
-              </SelectTrigger>
-              <SelectContent>
-                {categories.map((category) => (
-                  <SelectItem key={category} value={category}>
-                    {category}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="date" className="font-medium">
-              Date
-            </Label>
+          <div className="space-y-1.5">
+            <Label htmlFor="date">Date</Label>
             <Input
               id="date"
               type="date"
               value={formData.date}
+              max="9999-12-31"
               onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-              className="h-11"
             />
           </div>
+        </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="tags" className="font-medium flex items-center gap-2">
-              <Tag className="h-4 w-4" />
-              Tags
-            </Label>
-            <Input
+        <div className="space-y-1.5">
+          <Label htmlFor="category">Category</Label>
+          <Select value={formData.category} onValueChange={(value) => setFormData({ ...formData, category: value })}>
+            <SelectTrigger id="category" className="w-full">
+              <SelectValue placeholder="Select a category" />
+            </SelectTrigger>
+            <SelectContent>
+              {CATEGORIES.map((category) => (
+                <SelectItem key={category} value={category}>
+                  <span className="size-2 rounded-full" style={{ backgroundColor: categoryColor(category) }} />
+                  {category}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="tags">
+            Tags <span className="font-normal text-muted-foreground">(optional)</span>
+          </Label>
+          <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-1.5 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
+            {tags.map((tag) => (
+              <span key={tag} className="inline-flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-xs font-medium">
+                {tag}
+                <button type="button" onClick={() => setTags(tags.filter((t) => t !== tag))} aria-label={`Remove ${tag}`} className="text-muted-foreground hover:text-foreground">
+                  <X className="size-3" />
+                </button>
+              </span>
+            ))}
+            <input
               id="tags"
-              type="text"
-              placeholder="Add tags (press Enter or comma to add)"
               value={tagInput}
               onChange={(e) => setTagInput(e.target.value)}
-              onKeyDown={handleAddTag}
-              className="h-11"
-            />
-            {tags.length > 0 && (
-              <div className="flex flex-wrap gap-2 mt-2">
-                {tags.map((tag) => (
-                  <Badge key={tag} variant="secondary" className="flex items-center gap-1">
-                    {tag}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-4 w-4 p-0 hover:bg-transparent"
-                      onClick={() => removeTag(tag)}
-                    >
-                      <X className="h-3 w-3" />
-                    </Button>
-                  </Badge>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="notes" className="font-medium flex items-center gap-2">
-              <StickyNote className="h-4 w-4" />
-              Notes
-            </Label>
-            <Textarea
-              id="notes"
-              placeholder="Add any additional notes about this expense..."
-              value={formData.notes}
-              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              className="min-h-[80px] resize-none"
+              onKeyDown={handleTagKeyDown}
+              onBlur={commitTag}
+              placeholder={tags.length ? "" : "Type and press Enter"}
+              className="min-w-[8rem] flex-1 bg-transparent px-1 py-0.5 text-sm outline-none placeholder:text-muted-foreground"
             />
           </div>
+        </div>
 
-          <Button
-            type="submit"
-            className="w-full bg-gradient-to-r from-emerald-600 to-blue-600 hover:from-emerald-700 hover:to-blue-700 text-white shadow-lg hover:shadow-xl transition-all duration-200 h-12 font-medium"
-            disabled={isLoading}
-          >
-            {isLoading ? (
-              <div className="flex items-center gap-2">
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                Adding...
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <Plus className="h-4 w-4" />
-                Add Expense
-              </div>
-            )}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+        <div className="space-y-1.5">
+          <Label htmlFor="notes">
+            Notes <span className="font-normal text-muted-foreground">(optional)</span>
+          </Label>
+          <Textarea
+            id="notes"
+            placeholder="Anything worth remembering"
+            value={formData.notes}
+            onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+            className="min-h-[72px] resize-none"
+            maxLength={1000}
+          />
+        </div>
+
+        <Button type="submit" className="w-full" disabled={isLoading}>
+          {isLoading ? <Loader2 className="animate-spin" /> : <Plus />}
+          {isLoading ? "Adding…" : "Add expense"}
+        </Button>
+      </form>
+    </section>
   )
 }

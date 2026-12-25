@@ -1,5 +1,5 @@
 import type React from "react"
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { GeistSans } from "geist/font/sans"
 import { GeistMono } from "geist/font/mono"
 import { Analytics } from "@vercel/analytics/next"
@@ -11,9 +11,18 @@ import { Suspense } from "react"
 
 export const metadata: Metadata = {
   title: "Expense Tracker",
-  description: "Track your expenses with ease",
-  generator: "v0.app",
+  description: "Track spending, set budgets and understand where your money goes.",
 }
+
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f3f4fb" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0d1c" },
+  ],
+}
+
+// Apply the saved theme before first paint so there is no light/dark flash.
+const themeScript = `try{var t=localStorage.getItem("theme")||"system";var d=t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.add(d?"dark":"light")}catch(e){}`
 
 export default function RootLayout({
   children,
@@ -22,6 +31,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body className={`font-sans ${GeistSans.variable} ${GeistMono.variable}`}>
         <Suspense fallback={null}>
           <ThemeProvider>
