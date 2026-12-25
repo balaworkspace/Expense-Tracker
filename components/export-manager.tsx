@@ -1,19 +1,24 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Download, FileSpreadsheet, FileText, Loader2 } from "lucide-react"
+import { Download, FileSpreadsheet, FileText, Loader2, SearchX } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
-import { categoryColor } from "@/lib/categories"
+import { CategoryChip } from "@/components/category-chip"
 import { escapeHtml, formatCurrency, formatDate, startOfMonthYmd, todayYmd } from "@/lib/format"
 import type { Expense } from "@/lib/types"
 
 interface ExportManagerProps {
   expenses: Expense[]
 }
+
+const FORMATS = [
+  { value: "csv", label: "CSV", hint: "For spreadsheets", icon: FileSpreadsheet, hue: "#10b981" },
+  { value: "pdf", label: "PDF", hint: "Printable report", icon: FileText, hue: "#ec4899" },
+] as const
 
 /** Stop spreadsheet apps from running cell text that starts with = + - @ as a formula. */
 function csvCell(value: unknown): string {
@@ -100,14 +105,14 @@ export function ExportManager({ expenses }: ExportManagerProps) {
     <meta charset="utf-8" />
     <title>Expense report</title>
     <style>
-      body { font-family: "Segoe UI", Arial, sans-serif; margin: 32px; color: #1f2430; }
-      h1 { font-size: 22px; margin: 0 0 4px; }
+      body { font-family: "Segoe UI", Arial, sans-serif; margin: 32px; color: #0f1226; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      h1 { font-size: 22px; margin: 0 0 4px; color: #4f46e5; }
       .sub { color: #667085; font-size: 13px; margin-bottom: 24px; }
-      .summary { display: flex; gap: 32px; margin-bottom: 24px; padding: 14px 18px; background: #f5f6fa; border-radius: 8px; font-size: 13px; }
+      .summary { display: flex; gap: 32px; margin-bottom: 24px; padding: 16px 20px; background: linear-gradient(135deg, #4f46e5, #7c3aed 52%, #db2777); color: #fff; border-radius: 12px; font-size: 13px; }
       .summary strong { display: block; font-size: 17px; margin-top: 2px; }
       table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
       th, td { border-bottom: 1px solid #e4e7ee; padding: 8px 6px; text-align: left; vertical-align: top; }
-      th { background: #f5f6fa; font-weight: 600; }
+      th { background: #eceef8; color: #3b2fd0; font-weight: 600; }
       .amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
       th.amount { text-align: right; }
       .muted { color: #667085; }
@@ -170,32 +175,44 @@ export function ExportManager({ expenses }: ExportManagerProps) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-lg font-semibold tracking-tight">Export</h2>
+        <h2 className="text-xl font-semibold tracking-tight">Export</h2>
         <p className="text-sm text-muted-foreground">Download your expenses as a spreadsheet or a printable report.</p>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-5">
         <section className="surface overflow-hidden lg:col-span-2">
           <div className="border-b px-5 py-4">
             <h3 className="text-base font-semibold">Settings</h3>
           </div>
           <div className="space-y-4 p-5">
-            <div className="space-y-1.5">
-              <Label>Format</Label>
-              <Select value={exportFormat} onValueChange={(v: "csv" | "pdf") => setExportFormat(v)}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="csv">
-                    <FileSpreadsheet /> CSV (spreadsheet)
-                  </SelectItem>
-                  <SelectItem value="pdf">
-                    <FileText /> PDF (report)
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            <fieldset>
+              <legend className="mb-1.5 text-sm font-medium leading-none">Format</legend>
+              <div className="grid grid-cols-2 gap-3">
+                {FORMATS.map(({ value, label, hint, icon: Icon, hue }) => (
+                  <label
+                    key={value}
+                    className="relative cursor-pointer rounded-xl border bg-background/60 p-3.5 transition-colors hover:bg-accent/40 has-[:checked]:border-primary has-[:checked]:bg-accent/60 has-[:checked]:ring-1 has-[:checked]:ring-primary has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50"
+                  >
+                    <input
+                      type="radio"
+                      name="export-format"
+                      value={value}
+                      checked={exportFormat === value}
+                      onChange={() => setExportFormat(value)}
+                      className="sr-only"
+                    />
+                    <span
+                      className="flex size-9 items-center justify-center rounded-lg text-white"
+                      style={{ backgroundImage: `linear-gradient(135deg, ${hue}, color-mix(in srgb, ${hue} 62%, #1e1b4b))` }}
+                    >
+                      <Icon className="size-[18px]" aria-hidden />
+                    </span>
+                    <span className="mt-3 block text-sm font-semibold">{label}</span>
+                    <span className="block text-xs text-muted-foreground">{hint}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
 
             <div className="space-y-1.5">
               <Label>Date range</Label>
@@ -244,7 +261,7 @@ export function ExportManager({ expenses }: ExportManagerProps) {
               </Select>
             </div>
 
-            <Button onClick={handleExport} disabled={isExporting || filteredExpenses.length === 0} className="w-full">
+            <Button onClick={handleExport} disabled={isExporting || filteredExpenses.length === 0} className="h-11 w-full">
               {isExporting ? <Loader2 className="animate-spin" /> : <Download />}
               Export {exportFormat.toUpperCase()}
             </Button>
@@ -252,26 +269,34 @@ export function ExportManager({ expenses }: ExportManagerProps) {
         </section>
 
         <section className="surface overflow-hidden lg:col-span-3">
-          <div className="border-b px-5 py-4">
-            <h3 className="text-base font-semibold">Preview</h3>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              {filteredExpenses.length} expense{filteredExpenses.length === 1 ? "" : "s"} · {formatCurrency(totalAmount)}
-            </p>
+          <div className="aurora flex flex-wrap items-end justify-between gap-3 px-5 py-5 text-white">
+            <div>
+              <h3 className="text-sm font-medium text-white/80">Preview</h3>
+              <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">{formatCurrency(totalAmount)}</p>
+            </div>
+            <span className="rounded-full bg-[#1e1b4b]/50 px-2.5 py-1 text-xs font-medium tabular-nums">
+              {filteredExpenses.length} expense{filteredExpenses.length === 1 ? "" : "s"}
+            </span>
           </div>
           {filteredExpenses.length === 0 ? (
-            <div className="flex h-56 items-center justify-center text-sm text-muted-foreground">No expenses match these filters</div>
+            <div className="flex h-56 flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+              <span className="flex size-12 items-center justify-center rounded-2xl bg-accent text-accent-foreground">
+                <SearchX className="size-5" aria-hidden />
+              </span>
+              {expenses.length === 0 ? "Add an expense first, then export it here" : "No expenses match these filters"}
+            </div>
           ) : (
-            <ul className="divide-y">
+            <ul className="divide-y divide-border/60">
               {filteredExpenses.slice(0, 6).map((e) => (
-                <li key={e.id} className="flex items-center gap-3 px-5 py-3">
-                  <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: categoryColor(e.category) }} aria-hidden />
+                <li key={e.id} className="flex items-center gap-3.5 px-5 py-3 transition-colors hover:bg-accent/40">
+                  <CategoryChip category={e.category} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{e.description}</p>
                     <p className="text-xs text-muted-foreground">
                       {e.category} · {formatDate(e.date)}
                     </p>
                   </div>
-                  <p className="text-sm font-semibold tabular-nums">{formatCurrency(e.amount)}</p>
+                  <p className="shrink-0 text-[15px] font-semibold tabular-nums">{formatCurrency(e.amount)}</p>
                 </li>
               ))}
               {filteredExpenses.length > 6 && (

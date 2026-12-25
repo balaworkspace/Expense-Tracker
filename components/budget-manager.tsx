@@ -2,7 +2,7 @@
 
 import type React from "react"
 import { useCallback, useEffect, useState } from "react"
-import { Loader2, Pencil, PiggyBank, Plus, Trash2 } from "lucide-react"
+import { Loader2, Pencil, PiggyBank, Plus, Target, Trash2, TriangleAlert, Wallet } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -19,6 +19,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { CategoryChip } from "@/components/category-chip"
+import { StatTile } from "@/components/stat-tile"
 import { api } from "@/lib/api"
 import { useToast } from "@/hooks/use-toast"
 import { CATEGORIES, categoryColor } from "@/lib/categories"
@@ -64,6 +66,12 @@ export function BudgetManager({ expenses, onBudgetChange }: BudgetManagerProps) 
     const start = period === "monthly" ? startOfMonthYmd(0) : startOfYearYmd()
     return expenses.filter((e) => e.category === category && e.date >= start).reduce((total, e) => total + e.amount, 0)
   }
+
+  // Yearly budgets are left out of the money totals: adding them to monthly ones would mean nothing.
+  const monthly = budgets.filter((b) => b.period === "monthly")
+  const monthlyLimit = monthly.reduce((sum, b) => sum + b.amount, 0)
+  const monthlyLeft = monthlyLimit - monthly.reduce((sum, b) => sum + calculateSpent(b.category, b.period), 0)
+  const needAttention = budgets.filter((b) => b.amount > 0 && calculateSpent(b.category, b.period) / b.amount >= 0.8).length
 
   const openCreate = () => {
     setEditing(null)
@@ -120,9 +128,9 @@ export function BudgetManager({ expenses, onBudgetChange }: BudgetManagerProps) 
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-semibold tracking-tight">Budgets</h2>
+          <h2 className="text-xl font-semibold tracking-tight">Budgets</h2>
           <p className="text-sm text-muted-foreground">Set spending limits and see how much is left.</p>
         </div>
         <Button onClick={openCreate}>
@@ -130,16 +138,48 @@ export function BudgetManager({ expenses, onBudgetChange }: BudgetManagerProps) 
         </Button>
       </div>
 
+      {(loading || budgets.length > 0) && (
+        <div className="grid gap-4 sm:grid-cols-3">
+          <StatTile
+            label="Monthly limits"
+            value={monthly.length ? formatCurrency(monthlyLimit) : "—"}
+            hint={monthly.length ? `Across ${monthly.length} budget${monthly.length === 1 ? "" : "s"}` : "No monthly budgets"}
+            icon={Target}
+            hue="#6366f1"
+            loading={loading}
+          />
+          <StatTile
+            label={monthlyLeft < 0 ? "Over this month" : "Left this month"}
+            value={monthly.length ? formatCurrency(Math.abs(monthlyLeft)) : "—"}
+            hint={monthly.length ? "Monthly budgets combined" : "No monthly budgets"}
+            icon={Wallet}
+            hue={monthlyLeft < 0 ? "#f43f5e" : "#14b8a6"}
+            loading={loading}
+          />
+          <StatTile
+            label="Need attention"
+            value={String(needAttention)}
+            hint={needAttention ? "80% used or more" : "Every budget is on track"}
+            icon={TriangleAlert}
+            hue={needAttention ? "#f59e0b" : "#10b981"}
+            loading={loading}
+          />
+        </div>
+      )}
+
       {loading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-36 rounded-xl" />
+            <Skeleton key={i} className="h-48 rounded-[1.25rem]" />
           ))}
         </div>
       ) : budgets.length === 0 ? (
-        <div className="flex flex-col items-center rounded-xl border border-dashed bg-card px-6 py-14 text-center">
-          <div className="mb-3 flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
-            <PiggyBank className="size-5" />
+        <div className="surface flex flex-col items-center px-6 py-16 text-center">
+          <div
+            className="mb-4 flex size-14 items-center justify-center rounded-2xl text-white shadow-[0_12px_26px_-10px_rgb(124_58_237/0.7)]"
+            style={{ backgroundImage: "var(--grad-brand)" }}
+          >
+            <PiggyBank className="size-6" aria-hidden />
           </div>
           <p className="font-medium">No budgets yet</p>
           <p className="mt-1 max-w-sm text-sm text-muted-foreground">Create a monthly or yearly limit for a category to track your progress.</p>
@@ -156,16 +196,22 @@ export function BudgetManager({ expenses, onBudgetChange }: BudgetManagerProps) 
             const over = ratio >= 1
             const warn = ratio >= 0.8 && !over
             const remaining = budget.amount - spent
+            const color = categoryColor(budget.category)
+            const barColor = over ? "var(--destructive)" : warn ? "var(--warning)" : color
 
             return (
-              <div key={budget.id} className="group rounded-xl border bg-card p-5 shadow-xs">
+              <div
+                key={budget.id}
+                className="surface group relative overflow-hidden p-5"
+                style={{ backgroundImage: `radial-gradient(180px 120px at 0% 0%, color-mix(in srgb, ${color} 14%, transparent), transparent)` }}
+              >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: categoryColor(budget.category) }} aria-hidden />
+                  <div className="flex min-w-0 items-center gap-3">
+                    <CategoryChip category={budget.category} />
+                    <div className="min-w-0">
                       <h3 className="truncate text-sm font-semibold">{budget.category}</h3>
+                      <p className="mt-0.5 text-xs capitalize text-muted-foreground">{budget.period}</p>
                     </div>
-                    <p className="mt-1 text-xs capitalize text-muted-foreground">{budget.period}</p>
                   </div>
                   <div className="flex shrink-0 gap-0.5 sm:opacity-0 sm:transition-opacity sm:group-hover:opacity-100 sm:focus-within:opacity-100">
                     <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" onClick={() => openEdit(budget)} aria-label={`Edit ${budget.category} budget`}>
@@ -177,21 +223,32 @@ export function BudgetManager({ expenses, onBudgetChange }: BudgetManagerProps) 
                   </div>
                 </div>
 
-                <div className="mt-4 flex items-baseline justify-between">
-                  <p className="text-xl font-semibold tracking-tight tabular-nums">{formatCurrency(spent)}</p>
+                <div className="mt-5 flex flex-wrap items-baseline justify-between gap-x-2">
+                  <p className="text-2xl font-semibold tracking-tight tabular-nums">{formatCurrency(spent)}</p>
                   <p className="text-xs text-muted-foreground tabular-nums">of {formatCurrency(budget.amount)}</p>
                 </div>
 
-                <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100}>
+                <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={`${budget.category} budget used`} aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100}>
                   <div
-                    className={cn("h-full rounded-full transition-all", over ? "bg-destructive" : warn ? "bg-warning" : "bg-success")}
-                    style={{ width: `${percent}%` }}
+                    className="h-full rounded-full transition-all"
+                    style={{ width: `${percent}%`, backgroundImage: `linear-gradient(90deg, color-mix(in srgb, ${barColor} 65%, white), ${barColor})` }}
                   />
                 </div>
 
-                <p className={cn("mt-2.5 text-xs tabular-nums", over ? "font-medium text-destructive" : warn ? "text-warning" : "text-muted-foreground")}>
-                  {over ? `${formatCurrency(Math.abs(remaining))} over budget` : `${formatCurrency(remaining)} left · ${percent.toFixed(0)}% used`}
-                </p>
+                <div className="mt-3 flex items-center justify-between gap-2 text-xs tabular-nums">
+                  <span className={cn(over ? "font-medium text-destructive" : "text-muted-foreground")}>
+                    {remaining < 0 ? `${formatCurrency(-remaining)} over budget` : `${formatCurrency(remaining)} left`}
+                  </span>
+                  <span
+                    className="rounded-full px-2 py-0.5 font-medium"
+                    style={{
+                      color: `color-mix(in srgb, ${barColor} 60%, var(--foreground))`,
+                      backgroundColor: `color-mix(in srgb, ${barColor} 14%, transparent)`,
+                    }}
+                  >
+                    {(ratio * 100).toFixed(0)}% used
+                  </span>
+                </div>
               </div>
             )
           })}

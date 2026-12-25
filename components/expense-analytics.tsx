@@ -1,9 +1,14 @@
 "use client"
 
+import type React from "react"
 import { useMemo, useState } from "react"
+import { ChartPie, Layers, Repeat, Sparkles, TrendingUp } from "lucide-react"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { CategoryChip } from "@/components/category-chip"
+import { StatTile } from "@/components/stat-tile"
 import { categoryColor } from "@/lib/categories"
+import { categoryIcon } from "@/lib/category-icons"
 import { formatCompactCurrency, formatCurrency, formatDate, formatMonth, monthKey, startOfMonthYmd, toYmd } from "@/lib/format"
 import type { Expense } from "@/lib/types"
 
@@ -11,7 +16,10 @@ interface ExpenseAnalyticsProps {
   expenses: Expense[]
 }
 
-const ACCENT = "#6366f1"
+// Same indigo to violet to pink run as --grad-brand, for SVG gradients.
+const INDIGO = "#6366f1"
+const VIOLET = "#a855f7"
+const PINK = "#ec4899"
 
 const RANGES: Record<string, { label: string; start: () => string | null }> = {
   "1month": { label: "This month", start: () => startOfMonthYmd(0) },
@@ -25,7 +33,7 @@ function ChartTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null
   const item = payload[0]
   return (
-    <div className="rounded-lg border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md">
+    <div className="rounded-xl border bg-popover/95 px-3 py-2 text-xs text-popover-foreground shadow-lg backdrop-blur">
       <p className="mb-0.5 text-muted-foreground">{item.payload?.fullLabel ?? label ?? item.name}</p>
       <p className="text-sm font-semibold tabular-nums">{formatCurrency(Number(item.value))}</p>
     </div>
@@ -45,7 +53,14 @@ function Panel({ title, description, children, className = "" }: { title: string
 }
 
 function Empty({ text }: { text: string }) {
-  return <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">{text}</div>
+  return (
+    <div className="flex h-64 flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+      <span className="flex size-12 items-center justify-center rounded-2xl bg-accent text-accent-foreground">
+        <ChartPie className="size-5" aria-hidden />
+      </span>
+      {text}
+    </div>
+  )
 }
 
 export function ExpenseAnalytics({ expenses }: ExpenseAnalyticsProps) {
@@ -106,21 +121,27 @@ export function ExpenseAnalytics({ expenses }: ExpenseAnalyticsProps) {
   const hasDaily = dailyData.some((d) => d.amount > 0)
 
   const stats = [
-    { label: "Total spent", value: formatCurrency(total), hint: `${filtered.length} transaction${filtered.length === 1 ? "" : "s"}` },
-    { label: "Average", value: formatCurrency(average), hint: "Per transaction" },
-    { label: "Top category", value: topCategory?.category ?? "—", hint: topCategory ? formatCurrency(topCategory.amount) : "No data" },
-    { label: "Frequency", value: perMonth.toFixed(1), hint: "Expenses per month" },
+    { label: "Total spent", value: formatCurrency(total), hint: `${filtered.length} transaction${filtered.length === 1 ? "" : "s"}`, icon: Layers, hue: "#6366f1" },
+    { label: "Average", value: formatCurrency(average), hint: "Per transaction", icon: TrendingUp, hue: "#14b8a6" },
+    {
+      label: "Top category",
+      value: topCategory?.category ?? "—",
+      hint: topCategory ? formatCurrency(topCategory.amount) : "No data",
+      icon: topCategory ? categoryIcon(topCategory.category) : Sparkles,
+      hue: topCategory ? categoryColor(topCategory.category) : "#94a3b8",
+    },
+    { label: "Frequency", value: perMonth.toFixed(1), hint: "Expenses per month", icon: Repeat, hue: "#ec4899" },
   ]
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold tracking-tight">Analytics</h2>
+          <h2 className="text-xl font-semibold tracking-tight">Analytics</h2>
           <p className="text-sm text-muted-foreground">Where your money goes, and how it changes.</p>
         </div>
         <Select value={timeRange} onValueChange={setTimeRange}>
-          <SelectTrigger className="w-44">
+          <SelectTrigger className="w-44 bg-card" aria-label="Time range">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -133,13 +154,9 @@ export function ExpenseAnalytics({ expenses }: ExpenseAnalyticsProps) {
         </Select>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((s) => (
-          <div key={s.label} className="rounded-xl border bg-card p-5 shadow-xs">
-            <p className="text-sm text-muted-foreground">{s.label}</p>
-            <p className="mt-1.5 truncate text-xl font-semibold tracking-tight tabular-nums">{s.value}</p>
-            <p className="mt-1 text-xs text-muted-foreground">{s.hint}</p>
-          </div>
+          <StatTile key={s.label} {...s} />
         ))}
       </div>
 
@@ -152,7 +169,7 @@ export function ExpenseAnalytics({ expenses }: ExpenseAnalyticsProps) {
               <div className="relative h-52 w-52 shrink-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
-                    <Pie data={categoryData} dataKey="amount" nameKey="category" innerRadius={64} outerRadius={96} paddingAngle={2} stroke="none">
+                    <Pie data={categoryData} dataKey="amount" nameKey="category" innerRadius={68} outerRadius={98} paddingAngle={3} cornerRadius={6} stroke="none">
                       {categoryData.map((entry) => (
                         <Cell key={entry.category} fill={categoryColor(entry.category)} />
                       ))}
@@ -162,25 +179,25 @@ export function ExpenseAnalytics({ expenses }: ExpenseAnalyticsProps) {
                 </ResponsiveContainer>
                 <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
                   <span className="text-xs text-muted-foreground">Total</span>
-                  <span className="text-base font-semibold tabular-nums">{formatCompactCurrency(total)}</span>
+                  <span className="text-xl font-semibold tracking-tight tabular-nums">{formatCompactCurrency(total)}</span>
                 </div>
               </div>
               <ul className="w-full min-w-0 flex-1 space-y-3">
                 {categoryData.map((c) => {
                   const pct = total ? (c.amount / total) * 100 : 0
                   return (
-                    <li key={c.category}>
-                      <div className="flex items-center justify-between gap-2 text-sm">
-                        <span className="flex min-w-0 items-center gap-2">
-                          <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: categoryColor(c.category) }} />
+                    <li key={c.category} className="flex items-center gap-3">
+                      <CategoryChip category={c.category} className="size-8 rounded-lg" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2 text-sm">
                           <span className="truncate">{c.category}</span>
-                        </span>
-                        <span className="shrink-0 tabular-nums text-muted-foreground">
-                          <span className="font-medium text-foreground">{formatCurrency(c.amount)}</span> · {pct.toFixed(0)}%
-                        </span>
-                      </div>
-                      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
-                        <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: categoryColor(c.category) }} />
+                          <span className="shrink-0 tabular-nums text-muted-foreground">
+                            <span className="font-medium text-foreground">{formatCurrency(c.amount)}</span> · {pct.toFixed(0)}%
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                          <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: categoryColor(c.category) }} />
+                        </div>
                       </div>
                     </li>
                   )
@@ -197,11 +214,17 @@ export function ExpenseAnalytics({ expenses }: ExpenseAnalyticsProps) {
             <div className="h-64 text-muted-foreground">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthlyData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="monthlyFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={VIOLET} />
+                      <stop offset="100%" stopColor={INDIGO} />
+                    </linearGradient>
+                  </defs>
                   <CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.15} />
                   <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "currentColor", fontSize: 12 }} />
                   <YAxis tickLine={false} axisLine={false} width={56} tickFormatter={formatCompactCurrency} tick={{ fill: "currentColor", fontSize: 12 }} />
                   <Tooltip content={<ChartTooltip />} cursor={{ fill: "currentColor", fillOpacity: 0.08 }} />
-                  <Bar dataKey="amount" fill={ACCENT} radius={[4, 4, 0, 0]} maxBarSize={44} />
+                  <Bar dataKey="amount" fill="url(#monthlyFill)" radius={[8, 8, 0, 0]} maxBarSize={44} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -217,15 +240,20 @@ export function ExpenseAnalytics({ expenses }: ExpenseAnalyticsProps) {
                 <AreaChart data={dailyData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="dailyFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={ACCENT} stopOpacity={0.28} />
-                      <stop offset="100%" stopColor={ACCENT} stopOpacity={0} />
+                      <stop offset="0%" stopColor={VIOLET} stopOpacity={0.35} />
+                      <stop offset="100%" stopColor={VIOLET} stopOpacity={0} />
+                    </linearGradient>
+                    <linearGradient id="dailyStroke" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stopColor={INDIGO} />
+                      <stop offset="55%" stopColor={VIOLET} />
+                      <stop offset="100%" stopColor={PINK} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid vertical={false} stroke="currentColor" strokeOpacity={0.15} />
                   <XAxis dataKey="label" tickLine={false} axisLine={false} interval={4} tick={{ fill: "currentColor", fontSize: 12 }} />
                   <YAxis tickLine={false} axisLine={false} width={56} tickFormatter={formatCompactCurrency} tick={{ fill: "currentColor", fontSize: 12 }} />
                   <Tooltip content={<ChartTooltip />} />
-                  <Area type="monotone" dataKey="amount" stroke={ACCENT} strokeWidth={2} fill="url(#dailyFill)" dot={false} activeDot={{ r: 4 }} />
+                  <Area type="monotone" dataKey="amount" stroke="url(#dailyStroke)" strokeWidth={2.5} fill="url(#dailyFill)" dot={false} activeDot={{ r: 5, fill: VIOLET, stroke: "var(--card)", strokeWidth: 2 }} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
