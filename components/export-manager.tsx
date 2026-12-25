@@ -175,7 +175,7 @@ export function ExportManager({ expenses }: ExportManagerProps) {
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
-        <section className="rounded-xl border bg-card shadow-xs lg:col-span-2">
+        <section className="surface overflow-hidden lg:col-span-2">
           <div className="border-b px-5 py-4">
             <h3 className="text-base font-semibold">Settings</h3>
           </div>
@@ -251,7 +251,7 @@ export function ExportManager({ expenses }: ExportManagerProps) {
           </div>
         </section>
 
-        <section className="rounded-xl border bg-card shadow-xs lg:col-span-3">
+        <section className="surface overflow-hidden lg:col-span-3">
           <div className="border-b px-5 py-4">
             <h3 className="text-base font-semibold">Preview</h3>
             <p className="mt-0.5 text-sm text-muted-foreground">
