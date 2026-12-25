@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { ArrowDownRight, ArrowUpRight, KeyRound, LogOut } from "lucide-react"
+import { ArrowDownRight, ArrowUpRight, CalendarDays, KeyRound, Layers, LogOut, Sparkles, TrendingUp } from "lucide-react"
+import { Area, AreaChart, ResponsiveContainer, Tooltip } from "recharts"
 import { useAuth } from "@/lib/auth-context"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -14,6 +15,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
+import { StatTile } from "@/components/stat-tile"
+import { categoryColor } from "@/lib/categories"
+import { categoryIcon } from "@/lib/category-icons"
 import { ExpenseList } from "@/components/expense-list"
 import { AddExpenseForm } from "@/components/add-expense-form"
 import { BudgetManager } from "@/components/budget-manager"
@@ -23,9 +27,8 @@ import { ThemeToggle } from "@/components/theme-toggle"
 import { ChangePasswordDialog } from "@/components/change-password-dialog"
 import { BrandMark } from "@/components/brand"
 import { useToast } from "@/hooks/use-toast"
-import { formatCurrency, monthKey, startOfMonthYmd, todayYmd } from "@/lib/format"
+import { formatCurrency, formatDate, monthKey, startOfMonthYmd, todayYmd } from "@/lib/format"
 import { sortExpenses, type Expense } from "@/lib/types"
-import { cn } from "@/lib/utils"
 
 const TABS = [
   { value: "overview", label: "Overview" },
@@ -35,26 +38,18 @@ const TABS = [
   { value: "export", label: "Export" },
 ]
 
-function StatCard({
-  label,
-  value,
-  hint,
-  loading,
-}: {
-  label: string
-  value: string
-  hint: React.ReactNode
-  loading: boolean
-}) {
+function greeting() {
+  const hour = new Date().getHours()
+  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"
+}
+
+function SparkTooltip({ active, payload }: any) {
+  if (!active || !payload?.length) return null
+  const point = payload[0].payload
   return (
-    <div className="rounded-xl border bg-card p-5 shadow-xs">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      {loading ? (
-        <Skeleton className="mt-2 h-8 w-32" />
-      ) : (
-        <p className="mt-1.5 truncate text-2xl font-semibold tracking-tight tabular-nums">{value}</p>
-      )}
-      <div className="mt-1.5 min-h-5 text-xs text-muted-foreground">{loading ? <Skeleton className="h-3 w-24" /> : hint}</div>
+    <div className="rounded-lg border border-white/15 bg-[#1e1b4b]/90 px-2.5 py-1.5 text-xs text-white shadow-lg backdrop-blur">
+      <p className="text-white/70">{point.label}</p>
+      <p className="font-semibold tabular-nums">{formatCurrency(point.amount)}</p>
     </div>
   )
 }
@@ -102,6 +97,20 @@ export function Dashboard() {
     current.forEach((e) => byCategory.set(e.category, (byCategory.get(e.category) ?? 0) + e.amount))
     const top = [...byCategory.entries()].sort((a, b) => b[1] - a[1])[0]
 
+    const now = new Date()
+    const dayOfMonth = now.getDate()
+    const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+    const perDay = new Map<number, number>()
+    current.forEach((e) => {
+      const d = Number(e.date.slice(8, 10))
+      perDay.set(d, (perDay.get(d) ?? 0) + e.amount)
+    })
+    const daily = Array.from({ length: dayOfMonth }, (_, i) => ({
+      day: i + 1,
+      label: formatDate(`${thisMonth}-${String(i + 1).padStart(2, "0")}`),
+      amount: perDay.get(i + 1) ?? 0,
+    }))
+
     return {
       total,
       currentTotal,
@@ -109,14 +118,22 @@ export function Dashboard() {
       change,
       average: expenses.length ? total / expenses.length : 0,
       top,
+      daily,
+      dayOfMonth,
+      daysInMonth,
+      monthName: now.toLocaleDateString("en-IN", { month: "long" }),
+      perDayAverage: dayOfMonth ? currentTotal / dayOfMonth : 0,
     }
   }, [expenses])
+
+  const [heroWhole, heroFraction] = formatCurrency(stats.currentTotal).split(".")
+  const TopIcon = stats.top ? categoryIcon(stats.top[0]) : Sparkles
 
   const initial = (user?.username?.[0] ?? "?").toUpperCase()
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
+      <header className="sticky top-0 z-30 border-b border-border/60 bg-background/70 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-3">
             <BrandMark />
@@ -126,8 +143,11 @@ export function Dashboard() {
             <ThemeToggle />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="gap-2 px-2">
-                  <span className="flex size-7 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">
+                <Button variant="ghost" className="gap-2 rounded-full px-2 pr-3">
+                  <span
+                    className="flex size-8 items-center justify-center rounded-full text-xs font-semibold text-white"
+                    style={{ backgroundImage: "var(--grad-brand)" }}
+                  >
                     {initial}
                   </span>
                   <span className="hidden max-w-[10rem] truncate text-sm font-medium sm:inline">{user?.username}</span>
@@ -152,47 +172,91 @@ export function Dashboard() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        <div className="mb-6">
-          <h1 className="text-2xl font-semibold tracking-tight">Hello, {user?.username}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Here&apos;s how your spending looks.</p>
-        </div>
+        <h1 className="mb-6 text-2xl font-semibold tracking-tight sm:text-3xl">
+          {greeting()}, {user?.username}
+        </h1>
 
-        <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-          <StatCard label="This month" value={formatCurrency(stats.currentTotal)} loading={loading} hint={
-            stats.change === null ? (
-              `${stats.currentCount} expense${stats.currentCount === 1 ? "" : "s"}`
-            ) : (
-              <span className="inline-flex items-center gap-1">
-                <span
-                  className={cn(
-                    "inline-flex items-center font-medium",
-                    stats.change > 0 ? "text-destructive" : "text-success",
-                  )}
-                >
-                  {stats.change > 0 ? <ArrowUpRight className="size-3.5" /> : <ArrowDownRight className="size-3.5" />}
-                  {Math.abs(stats.change).toFixed(0)}%
-                </span>
-                vs last month
-              </span>
-            )
-          } />
-          <StatCard label="All-time spend" value={formatCurrency(stats.total)} loading={loading} hint={`${expenses.length} expense${expenses.length === 1 ? "" : "s"}`} />
-          <StatCard label="Average expense" value={formatCurrency(stats.average)} loading={loading} hint="Per transaction" />
-          <StatCard
-            label="Top category"
+        {/* Hero: this month's spending */}
+        <section className="aurora relative mb-5 overflow-hidden rounded-[1.75rem] p-6 text-white shadow-[0_34px_70px_-34px_rgb(79_70_229/0.8)] sm:p-8">
+          <div className="grid gap-8 lg:grid-cols-[1.05fr_1fr] lg:items-end">
+            <div>
+              <div className="flex flex-wrap items-center gap-2 text-sm text-white/75">
+                <span>Spent in {stats.monthName}</span>
+                {!loading && stats.change !== null && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-xs font-medium backdrop-blur">
+                    {stats.change > 0 ? (
+                      <ArrowUpRight className="size-3.5 text-rose-200" />
+                    ) : (
+                      <ArrowDownRight className="size-3.5 text-emerald-200" />
+                    )}
+                    {Math.abs(stats.change).toFixed(0)}% vs last month
+                  </span>
+                )}
+              </div>
+
+              {loading ? (
+                <Skeleton className="mt-4 h-14 w-64 bg-white/15" />
+              ) : (
+                <p className="mt-3 text-[clamp(2.6rem,7vw,4.25rem)] font-semibold leading-none tracking-tight tabular-nums">
+                  {heroWhole}
+                  <span className="text-[0.5em] font-medium text-white/55">.{heroFraction}</span>
+                </p>
+              )}
+
+              <div className="mt-7 max-w-md">
+                <div className="h-1.5 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-label="Days of the month elapsed" aria-valuenow={stats.dayOfMonth} aria-valuemin={0} aria-valuemax={stats.daysInMonth}>
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-amber-300 via-pink-300 to-fuchsia-300"
+                    style={{ width: `${(stats.dayOfMonth / stats.daysInMonth) * 100}%` }}
+                  />
+                </div>
+                <div className="mt-2 flex justify-between text-xs text-white/70">
+                  <span>
+                    Day {stats.dayOfMonth} of {stats.daysInMonth}
+                  </span>
+                  <span className="tabular-nums">{formatCurrency(stats.perDayAverage)} a day</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="h-36 sm:h-44" aria-hidden>
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={stats.daily} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="heroFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#ffffff" stopOpacity={0.4} />
+                      <stop offset="100%" stopColor="#ffffff" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <Tooltip content={<SparkTooltip />} cursor={{ stroke: "#fff", strokeOpacity: 0.35 }} />
+                  <Area type="monotone" dataKey="amount" stroke="#ffffff" strokeWidth={2} fill="url(#heroFill)" dot={false} activeDot={{ r: 4, fill: "#fff", stroke: "none" }} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </section>
+
+        <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatTile label="All-time spend" value={formatCurrency(stats.total)} hint={`${expenses.length} expense${expenses.length === 1 ? "" : "s"}`} icon={Layers} hue="#6366f1" loading={loading} />
+          <StatTile label="Average expense" value={formatCurrency(stats.average)} hint="Per transaction" icon={TrendingUp} hue="#14b8a6" loading={loading} />
+          <StatTile
+            label="Top category this month"
             value={stats.top ? stats.top[0] : "—"}
+            hint={stats.top ? formatCurrency(stats.top[1]) : "No spending yet"}
+            icon={TopIcon}
+            hue={stats.top ? categoryColor(stats.top[0]) : "#94a3b8"}
             loading={loading}
-            hint={stats.top ? `${formatCurrency(stats.top[1])} this month` : "No spending this month"}
           />
+          <StatTile label="Expenses this month" value={String(stats.currentCount)} hint={`${stats.monthName}, so far`} icon={CalendarDays} hue="#ec4899" loading={loading} />
         </div>
 
         <Tabs value={tab} onValueChange={setTab} className="gap-6">
-          <TabsList className="h-auto w-full justify-start gap-1 overflow-x-auto rounded-none border-b bg-transparent p-0">
+          <TabsList className="h-11 w-full justify-start gap-1 self-start overflow-x-auto rounded-full border bg-card/70 p-1 shadow-sm backdrop-blur sm:w-fit">
             {TABS.map((t) => (
               <TabsTrigger
                 key={t.value}
                 value={t.value}
-                className="relative -mb-px h-10 flex-none rounded-none border-0 border-b-2 border-transparent bg-transparent px-3 text-muted-foreground shadow-none hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none dark:data-[state=active]:bg-transparent dark:data-[state=active]:border-primary dark:data-[state=active]:text-foreground"
+                className="h-9 flex-none rounded-full border-0 bg-transparent px-4 text-muted-foreground shadow-none transition-colors hover:text-foreground data-[state=active]:bg-[image:var(--grad-primary)] data-[state=active]:text-white data-[state=active]:shadow-[0_6px_16px_-6px_rgb(91_75_245/0.7)] dark:data-[state=active]:bg-[image:var(--grad-primary)] dark:data-[state=active]:text-white"
               >
                 {t.label}
               </TabsTrigger>
