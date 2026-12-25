@@ -34,7 +34,7 @@ function ChartTooltip({ active, payload, label }: any) {
 
 function Panel({ title, description, children, className = "" }: { title: string; description?: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`rounded-xl border bg-card shadow-xs ${className}`}>
+    <section className={`surface overflow-hidden ${className}`}>
       <div className="border-b px-5 py-4">
         <h3 className="text-base font-semibold">{title}</h3>
         {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}

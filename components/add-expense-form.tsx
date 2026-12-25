@@ -93,10 +93,15 @@ export function AddExpenseForm({ onExpenseAdded }: AddExpenseFormProps) {
   }
 
   return (
-    <section className="rounded-xl border bg-card shadow-xs">
-      <div className="border-b px-5 py-4">
-        <h2 className="text-base font-semibold">Add expense</h2>
-        <p className="mt-0.5 text-sm text-muted-foreground">Log a new transaction.</p>
+    <section className="surface overflow-hidden">
+      <div className="flex items-center gap-3 border-b px-5 py-4">
+        <span className="flex size-9 items-center justify-center rounded-xl text-white shadow-sm" style={{ backgroundImage: "var(--grad-primary)" }}>
+          <Plus className="size-[18px]" aria-hidden />
+        </span>
+        <div>
+          <h2 className="text-base font-semibold">Add expense</h2>
+          <p className="text-sm text-muted-foreground">Log a new transaction.</p>
+        </div>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4 p-5">
